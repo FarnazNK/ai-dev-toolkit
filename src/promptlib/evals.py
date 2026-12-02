@@ -102,6 +102,65 @@ def anthropic_provider(model: str) -> Provider:
     return _call
 
 
+def openai_provider(model: str, *, local: bool = False) -> Provider:
+    """OpenAI or a local Ollama OpenAI-compatible endpoint."""
+    try:
+        from openai import OpenAI
+    except ImportError as exc:
+        raise SystemExit("install the extra: pip install '.[openai]'") from exc
+    client = (
+        OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+        if local
+        else OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    )
+
+    def _call(rendered: RenderedPrompt, _case: dict[str, Any]) -> str:
+        messages = [{"role": "user", "content": rendered.user}]
+        if rendered.system:
+            messages.insert(0, {"role": "system", "content": rendered.system})
+        response = client.chat.completions.create(model=model, messages=messages)
+        return response.choices[0].message.content or ""
+
+    return _call
+
+
+def gemini_provider(model: str) -> Provider:
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as exc:
+        raise SystemExit("install the extra: pip install '.[gemini]'") from exc
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+
+    def _call(rendered: RenderedPrompt, _case: dict[str, Any]) -> str:
+        response = client.models.generate_content(
+            model=model,
+            contents=rendered.user,
+            config=types.GenerateContentConfig(
+                system_instruction=rendered.system,
+                max_output_tokens=int(rendered.model_hints.get("max_tokens", 1024)),
+                temperature=float(rendered.model_hints.get("temperature", 0.0)),
+            ),
+        )
+        return response.text or ""
+
+    return _call
+
+
+def get_provider(name: str, model: str) -> Provider:
+    if name == "mock":
+        return mock_provider
+    if name == "anthropic":
+        return anthropic_provider(model)
+    if name == "openai":
+        return openai_provider(model)
+    if name == "ollama":
+        return openai_provider(model, local=True)
+    if name == "gemini":
+        return gemini_provider(model)
+    raise ValueError(f"unknown provider: {name}")
+
+
 # ---------------------------------------------------------------- runner
 @dataclass
 class CaseResult:
