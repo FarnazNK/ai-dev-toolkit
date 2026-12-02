@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -63,7 +64,9 @@ def _check(assertion: dict[str, Any], output: str, rendered: RenderedPrompt) -> 
             missing = [k for k in value if k not in parsed]
             return f"JSON missing keys {missing}" if missing else None
         key, expected = value["key"], value["value"]
-        got = parsed.get(key)
+        if key not in parsed:
+            return f"JSON missing key {key!r}"
+        got = parsed[key]
         return None if got == expected else f"{key}={got!r}, want {expected!r}"
     if kind == "rendered_contains":
         text = (rendered.system or "") + "\n" + rendered.user
@@ -106,6 +109,7 @@ class CaseResult:
     version: str
     case: str
     failures: list[str] = field(default_factory=list)
+    latency_ms: float | None = None
 
     @property
     def passed(self) -> bool:
@@ -120,7 +124,11 @@ def run_eval_file(path: Path, registry: PromptRegistry, provider: Provider) -> l
         res = CaseResult(prompt.id, prompt.version, case["name"])
         try:
             rendered = prompt.render(**case.get("vars", {}))
-            output = provider(rendered, case)
+            started = time.perf_counter()
+            try:
+                output = provider(rendered, case)
+            finally:
+                res.latency_ms = round((time.perf_counter() - started) * 1000, 3)
             for a in case.get("assert", []):
                 if (msg := _check(a, output, rendered)) is not None:
                     res.failures.append(msg)
@@ -132,6 +140,8 @@ def run_eval_file(path: Path, registry: PromptRegistry, provider: Provider) -> l
 
 def run_all(eval_dir: Path, registry: PromptRegistry, provider: Provider) -> list[CaseResult]:
     results: list[CaseResult] = []
+    if not eval_dir.is_dir():
+        raise FileNotFoundError(f"evaluation directory not found: {eval_dir}")
     for path in sorted(eval_dir.rglob("*.yaml")):
         results.extend(run_eval_file(path, registry, provider))
     return results
