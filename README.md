@@ -1,9 +1,26 @@
-# ai-dev-toolkit
+# AI Dev Toolkit
 
 [![ci](https://github.com/FarnazNK/ai-dev-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/FarnazNK/ai-dev-toolkit/actions/workflows/ci.yml)
 
-One shared home for the prompts and AI workflows used across my projects. Instead of copying a prompt
-string or a CI file between repos, each project pulls a **pinned version** from here.
+A reusable Python toolkit for **LLM engineering, prompt lifecycle management, evaluation and developer automation**. It centralizes versioned prompts, model evaluation and reusable CI workflows so applications can share tested infrastructure instead of duplicating it.
+
+**Highlights:** six prompt families, semantic versioning, sandboxed templates, four live-provider adapters, deterministic regression checks, model/latency reporting, and automated package releases.
+
+> **Release status:** the multi-provider improvements are available on `main`. The latest versioned release may lag behind `main`; use a specific commit SHA for reproducible installation of unreleased features.
+
+## Verified build status
+
+The [post-merge CI run for commit `a173e58`](https://github.com/FarnazNK/ai-dev-toolkit/actions/runs/46935839626) completed successfully:
+
+| Check | Result |
+|---|---|
+| Python 3.10, 3.12, 3.13 | Passed |
+| Ruff lint and formatting | Passed |
+| Unit tests | Passed |
+| Prompt validation and offline evaluations | Passed |
+| Live Claude evaluations and AI PR review | Skipped |
+
+Offline success verifies templates and assertion wiring, not model accuracy. Live provider integrations have not yet been verified.
 
 It contains three things:
 
@@ -106,16 +123,31 @@ promptlib eval                                    # offline: checks rendering + 
 promptlib eval --provider anthropic --min-pass-rate 0.9 --report eval-report.json   # live, against Claude
 ```
 
-For additional providers, install the optional SDK and choose an available model explicitly:
+### Provider configuration
+
+| Provider | Install extra | Configuration |
+|---|---|---|
+| Mock (offline) | None | No credentials; fixed fixtures |
+| Anthropic | `anthropic` | `ANTHROPIC_API_KEY` |
+| OpenAI | `openai` | `OPENAI_API_KEY` |
+| Gemini | `gemini` | `GEMINI_API_KEY` |
+| Ollama | `openai` | Local server at `http://localhost:11434/v1` |
+
+For live providers, install the optional SDK and choose an available model explicitly:
 
 ```bash
-pip install -e '.[openai,gemini]'
+pip install -e '.[anthropic,openai,gemini]'
+promptlib eval --provider anthropic --model YOUR_CLAUDE_MODEL --report anthropic.json
 promptlib eval --provider openai --model YOUR_OPENAI_MODEL --report openai.json
 promptlib eval --provider gemini --model YOUR_GEMINI_MODEL --report gemini.json
 promptlib eval --provider ollama --model YOUR_LOCAL_MODEL --report ollama.json
 ```
 
 Set `OPENAI_API_KEY` or `GEMINI_API_KEY` in your environment for cloud providers. Ollama requires a running local server and a downloaded model. Live calls can incur charges. These adapters need live integration verification.
+
+### Evaluation reports
+
+Use `--report PATH` to save a JSON report containing provider, model, aggregate pass rate, and per-case prompt ID, prompt version, pass/fail status, failure messages and provider-call latency in milliseconds. A missing evaluation directory or an empty suite cannot produce a successful run. Stable prompt families must have evaluation coverage.
 
 Assertion types: `contains`, `not_contains`, `equals`, `regex`, `max_chars`, `json_valid`,
 `json_has_keys`, `json_field_equals`, `rendered_contains`.
@@ -149,7 +181,7 @@ Design choices:
 - **Secrets are optional.** Without `ANTHROPIC_API_KEY` (e.g. PRs from forks) the AI steps skip and CI stays green.
 - **Least privilege.** `contents: read` by default; `pull-requests: write` only where a comment is posted;
   checkouts don't persist the token.
-- **No script injection.** Inputs and PR event fields reach the shell only as quoted environment
+- **Shell injection mitigation.** Inputs and PR event fields reach the shell only as quoted environment
   variables, never as `${{ }}` inside a `run:` script, and are validated against an allow-list pattern.
   The PR's code is never executed by the review job; only its diff is read.
 - **Pinned toolkit.** Workflows install `promptlib` from the `v1` release tag, not `main`. Pass a commit
@@ -180,6 +212,8 @@ Design choices:
 
 ## Releases
 
+Browse [published releases](https://github.com/FarnazNK/ai-dev-toolkit/releases). A successful CI run on `main` is not itself a package release. The major tag `v1` follows published releases and can move; pin a full commit SHA for immutable installations.
+
 Push a semver tag and the [`release`](.github/workflows/release.yml) workflow does the rest:
 
 ```bash
@@ -194,6 +228,8 @@ installs it in a clean environment and smoke-tests it, publishes a GitHub Releas
 ---
 
 ## Quick start
+
+Install from the repository checkout to use the latest features:
 
 ```bash
 git clone https://github.com/FarnazNK/ai-dev-toolkit && cd ai-dev-toolkit
