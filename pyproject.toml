@@ -12,7 +12,7 @@ license = { text = "MIT" }
 authors = [{ name = "Farnaz NK" }]
 dependencies = [
   "pydantic>=2.6",
-  "pyyaml>=6.0",
+  "pyyaml>=6.0.4",
   "jinja2>=3.1",
 ]
 
