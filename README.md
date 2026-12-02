@@ -136,7 +136,16 @@ jobs:
 
 Design choices:
 - **Secrets are optional.** Without `ANTHROPIC_API_KEY` (e.g. PRs from forks) the AI steps skip and CI stays green.
-- **Least privilege.** `contents: read` by default; `pull-requests: write` only where a comment is posted.
+- **Least privilege.** `contents: read` by default; `pull-requests: write` only where a comment is posted;
+  checkouts don't persist the token.
+- **No script injection.** Inputs and PR event fields reach the shell only as quoted environment
+  variables, never as `${{ }}` inside a `run:` script, and are validated against an allow-list pattern.
+  The PR's code is never executed by the review job; only its diff is read.
+- **Pinned toolkit.** Workflows install `promptlib` from the `v1` release tag, not `main`. Pass a commit
+  SHA as `toolkit-ref` for fully reproducible builds.
+- **Validated model output.** Review findings are parsed into a Pydantic model (allowed severities and
+  categories, positive line numbers, length limits). Malformed findings are dropped and counted
+  rather than posted.
 - **Versioned interface.** Callers pin `@v1`; inputs stay backward compatible within a major tag.
 - **Dogfooding.** This repo's own [`ci.yml`](.github/workflows/ci.yml) calls the same reusable workflows.
 
@@ -155,6 +164,21 @@ Design choices:
 | Skill | `write-tests` | Writes pytest tests matching the project's style, runs them, and flags real bugs as `xfail` rather than hiding them |
 | Skill | `new-prompt` | Adds or versions a prompt in this library with eval cases, following semver rules |
 | Command | `/pr-description` | Drafts a What / Why / How to test / Risks PR description from the branch |
+
+---
+
+## Releases
+
+Push a semver tag and the [`release`](.github/workflows/release.yml) workflow does the rest:
+
+```bash
+# bump version in pyproject.toml and src/promptlib/__init__.py, update CHANGELOG.md, then:
+git tag v1.1.0 && git push origin v1.1.0
+```
+
+It verifies the tag matches the package version, runs the full test suite, builds the wheel,
+installs it in a clean environment and smoke-tests it, publishes a GitHub Release, and moves the
+`v1` tag forward so callers pinned to `@v1` pick it up. Dependabot keeps actions and dependencies current.
 
 ---
 
@@ -194,8 +218,12 @@ examples/             how other repos consume the toolkit
 
 - Assertions are deterministic (string, regex, JSON). Next: an LLM-as-judge assertion for faithfulness,
   calibrated against a small hand-labelled set.
-- Live evals run cases sequentially; add concurrency and result caching.
-- Publish `promptlib` to PyPI and add a release workflow that tags `v1` automatically.
+- Offline evals use fixed `mock_output`s: they verify templates and assertions, not model quality.
+  Live results depend on the model and are produced by the `prompt-evals` workflow as a JSON artifact.
+- Live evals support Anthropic only. Next: a provider interface for OpenAI, Gemini and local Ollama.
+- Large PR diffs are truncated at `max-diff-chars`. Next: file-aware chunking with merged findings.
+- `dev/pr_summary` and `dev/unit_tests` produce free-form text and have no eval cases yet.
+- Live evals run cases sequentially; add concurrency, result caching, and token/cost/latency tracking.
 - Track pass rate per prompt version over time to compare versions side by side.
 
 ## License

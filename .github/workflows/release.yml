@@ -1,0 +1,91 @@
+# Release: push a version tag (e.g. `git tag v1.1.0 && git push origin v1.1.0`).
+# 1. checks the tag matches pyproject.toml and __version__
+# 2. runs tests, builds the wheel + sdist
+# 3. installs the built wheel in a clean venv, outside the repo, and smoke-tests it
+# 4. publishes a GitHub Release with the artifacts and generated notes
+# 5. moves the major tag (v1) so callers pinned to @v1 get the new release
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check tag matches package version
+        run: |
+          VERSION="${TAG#v}"
+          PYPROJECT=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          INIT=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('src/promptlib/__init__.py').read()).group(1))")
+          echo "tag=$VERSION pyproject=$PYPROJECT __init__=$INIT"
+          [[ "$VERSION" == "$PYPROJECT" && "$VERSION" == "$INIT" ]] || { echo "::error::version mismatch"; exit 1; }
+
+      - name: Test
+        run: |
+          pip install -e ".[dev]"
+          ruff check . && ruff format --check .
+          pytest -q
+          promptlib --prompts prompts lint
+          promptlib --prompts prompts eval --evals evals
+
+      - name: Build
+        run: pip install build && python -m build
+
+      - name: Smoke-test the built wheel
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install dist/*.whl
+          cd /tmp
+          /tmp/smoke/bin/promptlib lint
+          /tmp/smoke/bin/python -c "import promptlib; from promptlib import load_prompt; \
+            assert promptlib.__version__ == '${TAG#v}'; print(load_prompt('rag/answer_with_citations').version)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Create GitHub Release
+        run: gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag
+      - name: Move major tag
+        run: |
+          MAJOR="${TAG%%.*}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$MAJOR" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$MAJOR"

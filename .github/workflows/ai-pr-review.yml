@@ -1,10 +1,14 @@
 # Reusable workflow: AI code review on pull requests, powered by the dev/code_review prompt.
-# Posts one PR comment with findings. Skips cleanly if no API key is provided.
+# Posts one PR comment with findings (edited in place on later pushes). Skips cleanly
+# if no API key is provided, e.g. on PRs from forks.
 #   jobs:
 #     review:
 #       uses: FarnazNK/ai-dev-toolkit/.github/workflows/ai-pr-review.yml@v1
 #       secrets:
 #         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+#
+# Security: inputs and event fields reach the shell only through quoted environment
+# variables. The PR's own code is checked out but never executed; only the diff is read.
 name: ai-pr-review
 
 on:
@@ -20,8 +24,9 @@ on:
         type: number
         default: 60000
       toolkit-ref:
+        description: Tag or commit SHA of promptlib to install. Defaults to the v1 release tag.
         type: string
-        default: main
+        default: v1
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -34,36 +39,49 @@ jobs:
   review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      MODEL: ${{ inputs.model }}
+      LANGUAGE: ${{ inputs.language }}
+      MAX_CHARS: ${{ inputs.max-diff-chars }}
+      TOOLKIT_REF: ${{ inputs.toolkit-ref }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Skip without API key
         if: env.HAS_KEY != 'true'
         run: echo "No ANTHROPIC_API_KEY secret; skipping AI review."
+      - name: Validate inputs
+        if: env.HAS_KEY == 'true'
+        run: |
+          [[ "$TOOLKIT_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::invalid toolkit-ref"; exit 1; }
+          [[ "$MODEL" =~ ^[A-Za-z0-9._:-]+$ ]] || { echo "::error::invalid model"; exit 1; }
+          [[ "$LANGUAGE" =~ ^[A-Za-z0-9+#._\ -]+$ ]] || { echo "::error::invalid language"; exit 1; }
       - uses: actions/checkout@v4
         if: env.HAS_KEY == 'true'
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         if: env.HAS_KEY == 'true'
         with:
           python-version: "3.12"
       - name: Install promptlib
         if: env.HAS_KEY == 'true'
-        run: pip install "promptlib[anthropic] @ git+https://github.com/FarnazNK/ai-dev-toolkit@${{ inputs.toolkit-ref }}"
+        run: pip install "promptlib[anthropic] @ git+https://github.com/FarnazNK/ai-dev-toolkit@${TOOLKIT_REF}"
       - name: Review diff
         if: env.HAS_KEY == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git diff "$BASE_SHA" "$HEAD_SHA" > pr.diff
           python -m promptlib.review pr.diff \
-            --model "${{ inputs.model }}" --language "${{ inputs.language }}" \
-            --max-chars ${{ inputs.max-diff-chars }} > review.md
+            --model "$MODEL" --language "$LANGUAGE" --max-chars "$MAX_CHARS" > review.md
       - name: Comment on PR
         if: env.HAS_KEY == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file review.md --edit-last --create-if-none
+          GH_REPO: ${{ github.repository }}
+        run: gh pr comment "$PR_NUMBER" --body-file review.md --edit-last --create-if-none
