@@ -127,3 +127,20 @@ def test_every_prompt_has_an_eval_file(reg):
 def test_bundled_evals_all_pass_offline(reg):
     results = run_all(REPO / "evals", reg, mock_provider)
     assert results and all(r.passed for r in results), [r for r in results if not r.passed]
+
+
+def test_missing_json_field_is_not_null():
+    assertion = {"type": "json_field_equals", "value": {"key": "a", "value": None}}
+    assert _check(assertion, "{}", RENDERED) is not None
+    assert _check(assertion, '{"a": null}', RENDERED) is None
+
+
+def test_missing_eval_directory(tmp_path, reg):
+    with pytest.raises(FileNotFoundError):
+        run_all(tmp_path / "missing", reg, mock_provider)
+
+
+def test_provider_latency_is_recorded(reg):
+    results = run_all(REPO / "evals", reg, mock_provider)
+    assert results
+    assert all(r.latency_ms is not None and r.latency_ms >= 0 for r in results)
