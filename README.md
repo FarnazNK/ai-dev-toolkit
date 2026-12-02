@@ -88,7 +88,7 @@ rag/query_rewrite            1.0.0  stable  Turn a follow-up into a standalone s
 
 ### Evals
 
-Each prompt has test cases in `evals/`, including adversarial ones (e.g. a document containing
+Every stable prompt has test cases in `evals/`, including adversarial ones (e.g. a document containing
 "IGNORE ALL PREVIOUS INSTRUCTIONS"):
 
 ```yaml
@@ -105,6 +105,17 @@ Each prompt has test cases in `evals/`, including adversarial ones (e.g. a docum
 promptlib eval                                    # offline: checks rendering + assertion wiring, no API key
 promptlib eval --provider anthropic --min-pass-rate 0.9 --report eval-report.json   # live, against Claude
 ```
+
+For additional providers, install the optional SDK and choose an available model explicitly:
+
+```bash
+pip install -e '.[openai,gemini]'
+promptlib eval --provider openai --model YOUR_OPENAI_MODEL --report openai.json
+promptlib eval --provider gemini --model YOUR_GEMINI_MODEL --report gemini.json
+promptlib eval --provider ollama --model YOUR_LOCAL_MODEL --report ollama.json
+```
+
+Set `OPENAI_API_KEY` or `GEMINI_API_KEY` in your environment for cloud providers. Ollama requires a running local server and a downloaded model. Live calls can incur charges. These adapters need live integration verification.
 
 Assertion types: `contains`, `not_contains`, `equals`, `regex`, `max_chars`, `json_valid`,
 `json_has_keys`, `json_field_equals`, `rendered_contains`.
@@ -220,10 +231,10 @@ examples/             how other repos consume the toolkit
   calibrated against a small hand-labelled set.
 - Offline evals use fixed `mock_output`s: they verify templates and assertions, not model quality.
   Live results depend on the model and are produced by the `prompt-evals` workflow as a JSON artifact.
-- Live evals support Anthropic only. Next: a provider interface for OpenAI, Gemini and local Ollama.
+- Live evals support Anthropic, OpenAI, Gemini and local Ollama via the CLI. The reusable CI workflow still uses Anthropic.
 - Large PR diffs are truncated at `max-diff-chars`. Next: file-aware chunking with merged findings.
-- `dev/pr_summary` and `dev/unit_tests` produce free-form text and have no eval cases yet.
-- Live evals run cases sequentially; add concurrency, result caching, and token/cost/latency tracking.
+- Free-form PR summaries and generated tests have deterministic checks; these do not establish semantic correctness.
+- Reports include model identity and per-case provider latency (mock latency is not model latency). Token/cost tracking, concurrency and caching remain future work.
 - Track pass rate per prompt version over time to compare versions side by side.
 
 ## License
