@@ -52,3 +52,14 @@ def test_cli_lint_passes():
 
 def test_cli_mock_eval_passes():
     assert main(["--prompts", str(REPO / "prompts"), "eval", "--evals", str(REPO / "evals")]) == 0
+
+
+def test_versions_are_consistent():
+    import json
+    import re
+
+    import promptlib
+
+    pyproject = re.search(r'^version = "(.+?)"', (REPO / "pyproject.toml").read_text(), re.M)[1]
+    plugin = json.loads((REPO / ".claude-plugin/plugin.json").read_text())["version"]
+    assert promptlib.__version__ == pyproject == plugin

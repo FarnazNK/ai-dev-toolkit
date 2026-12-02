@@ -1,6 +1,9 @@
 # Reusable workflow: lint prompts and run eval cases.
 # Offline (mock) evals always run. Live evals against Claude run only when the
 # caller passes an ANTHROPIC_API_KEY secret, so forks and PRs without secrets still pass.
+#
+# Security: every input reaches the shell through an environment variable and is quoted,
+# never through ${{ }} inside a run: script, so an input value cannot inject commands.
 name: prompt-evals
 
 on:
@@ -20,9 +23,11 @@ on:
         type: string
         default: "0.9"
       toolkit-ref:
-        description: Version of promptlib to install.
+        description: >-
+          Tag or commit SHA of promptlib to install. Defaults to the v1 release tag.
+          Pin a full commit SHA for fully reproducible builds.
         type: string
-        default: main
+        default: v1
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -33,30 +38,44 @@ permissions:
 jobs:
   evals:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      PROMPTS_DIR: ${{ inputs.prompts-dir }}
+      EVALS_DIR: ${{ inputs.evals-dir }}
+      MODEL: ${{ inputs.model }}
+      MIN_PASS_RATE: ${{ inputs.min-pass-rate }}
+      TOOLKIT_REF: ${{ inputs.toolkit-ref }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Validate inputs
+        run: |
+          [[ "$TOOLKIT_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::invalid toolkit-ref"; exit 1; }
+          [[ "$MODEL" =~ ^[A-Za-z0-9._:-]+$ ]] || { echo "::error::invalid model"; exit 1; }
+          [[ "$MIN_PASS_RATE" =~ ^(0(\.[0-9]+)?|1(\.0+)?)$ ]] || { echo "::error::min-pass-rate must be 0-1"; exit 1; }
       - name: Install promptlib
-        run: pip install "promptlib[anthropic] @ git+https://github.com/FarnazNK/ai-dev-toolkit@${{ inputs.toolkit-ref }}"
+        run: pip install "promptlib[anthropic] @ git+https://github.com/FarnazNK/ai-dev-toolkit@${TOOLKIT_REF}"
       - name: Lint prompts
-        run: promptlib --prompts ${{ inputs.prompts-dir }} lint
+        run: promptlib --prompts "$PROMPTS_DIR" lint
       - name: Offline evals (mock provider)
-        run: promptlib --prompts ${{ inputs.prompts-dir }} eval --evals ${{ inputs.evals-dir }}
+        run: promptlib --prompts "$PROMPTS_DIR" eval --evals "$EVALS_DIR"
       - name: Live evals (Claude)
         if: env.HAS_KEY == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          promptlib --prompts ${{ inputs.prompts-dir }} eval \
-            --evals ${{ inputs.evals-dir }} --provider anthropic --model ${{ inputs.model }} \
-            --min-pass-rate ${{ inputs.min-pass-rate }} --report eval-report.json
+          promptlib --prompts "$PROMPTS_DIR" eval \
+            --evals "$EVALS_DIR" --provider anthropic --model "$MODEL" \
+            --min-pass-rate "$MIN_PASS_RATE" --report eval-report.json
       - name: Upload report
         if: always() && env.HAS_KEY == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: eval-report
           path: eval-report.json
+          if-no-files-found: ignore

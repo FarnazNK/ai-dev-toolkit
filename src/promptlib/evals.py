@@ -50,20 +50,18 @@ def _check(assertion: dict[str, Any], output: str, rendered: RenderedPrompt) -> 
         return None if re.search(value, output) else f"output does not match /{value}/"
     if kind == "max_chars":
         return None if len(output) <= int(value) else f"output is {len(output)} chars > {value}"
-    if kind in ("json_valid", "json_has_keys"):
+    if kind in ("json_valid", "json_has_keys", "json_field_equals"):
         try:
             parsed = json.loads(output)
         except json.JSONDecodeError as e:
             return f"output is not valid JSON: {e}"
+        if kind == "json_valid":
+            return None
+        if not isinstance(parsed, dict):
+            return f"output is not a JSON object (got {type(parsed).__name__})"
         if kind == "json_has_keys":
             missing = [k for k in value if k not in parsed]
             return f"JSON missing keys {missing}" if missing else None
-        return None
-    if kind == "json_field_equals":
-        try:
-            parsed = json.loads(output)
-        except json.JSONDecodeError as e:
-            return f"output is not valid JSON: {e}"
         key, expected = value["key"], value["value"]
         got = parsed.get(key)
         return None if got == expected else f"{key}={got!r}, want {expected!r}"

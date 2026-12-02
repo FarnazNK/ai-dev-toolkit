@@ -15,7 +15,9 @@ on:
         type: string
         default: '["3.12"]'
       install-command:
-        description: How to install the project and its dev dependencies.
+        description: >-
+          How to install the project and its dev dependencies. This is a shell command
+          supplied by the calling workflow's author; never build it from PR or issue content.
         type: string
         default: pip install -e ".[dev]"
       test-command:
@@ -31,17 +33,27 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      INSTALL_COMMAND: ${{ inputs.install-command }}
+      TEST_COMMAND: ${{ inputs.test-command }}
     strategy:
       fail-fast: false
       matrix:
         python-version: ${{ fromJSON(inputs.python-versions) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - run: python -m pip install --upgrade pip && ${{ inputs.install-command }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          bash -c "$INSTALL_COMMAND"
       - if: inputs.run-ruff
         run: pip install ruff && ruff check . && ruff format --check .
-      - run: ${{ inputs.test-command }}
+      - name: Test
+        run: bash -c "$TEST_COMMAND"
