@@ -1,0 +1,35 @@
+id: dev/code_review
+version: 1.0.0
+status: stable
+description: Review a diff for bugs, security issues and missing tests; returns structured findings.
+owner: farnaz
+tags: [dev, review, ci]
+model_hints:
+  temperature: 0.2
+  max_tokens: 2000
+  response_format: json
+variables:
+  - name: diff
+    description: Unified diff to review.
+  - name: language
+    description: Primary language of the change.
+    required: false
+    default: python
+  - name: focus
+    description: Optional extra areas to focus on (e.g. "auth", "SQL").
+    required: false
+    default: []
+system: |
+  You are a senior {{ language }} reviewer. Report only real problems, ranked by severity.
+  Do not comment on style that a linter would catch. If the diff looks correct, return no findings.
+  Respond with JSON only:
+  {"findings": [{"file": str, "line": int, "severity": "high"|"medium"|"low",
+                 "category": "bug"|"security"|"performance"|"tests", "issue": str, "fix": str}]}
+user: |
+  {% if focus %}Pay particular attention to: {{ focus | join(", ") }}.
+  {% endif %}
+  <diff>
+  {{ diff }}
+  </diff>
+changelog:
+  - "1.0.0: initial version."

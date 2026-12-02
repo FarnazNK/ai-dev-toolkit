@@ -1,0 +1,14 @@
+{
+  "name": "farnaz-tools",
+  "owner": {
+    "name": "Farnaz NK",
+    "url": "https://github.com/FarnazNK"
+  },
+  "plugins": [
+    {
+      "name": "ai-dev-toolkit",
+      "source": "./",
+      "description": "Code review, test writing, prompt authoring and PR description workflows."
+    }
+  ]
+}

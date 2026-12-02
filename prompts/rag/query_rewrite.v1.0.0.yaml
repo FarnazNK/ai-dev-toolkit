@@ -1,0 +1,26 @@
+id: rag/query_rewrite
+version: 1.0.0
+status: stable
+description: Turn a conversational follow-up into a standalone search query for retrieval.
+owner: farnaz
+tags: [rag, retrieval]
+model_hints:
+  temperature: 0.0
+  max_tokens: 100
+variables:
+  - name: history
+    description: List of {role, content} prior turns.
+  - name: question
+    description: Latest user message, possibly referring back to earlier turns.
+system: |
+  Rewrite the user's latest message as a single standalone search query.
+  Resolve pronouns and references using the conversation. Output only the query, no quotes.
+user: |
+  Conversation:
+  {% for turn in history %}
+  {{ turn.role }}: {{ turn.content }}
+  {% endfor %}
+
+  Latest message: {{ question }}
+changelog:
+  - "1.0.0: initial version."

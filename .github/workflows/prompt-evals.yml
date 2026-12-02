@@ -1,0 +1,62 @@
+# Reusable workflow: lint prompts and run eval cases.
+# Offline (mock) evals always run. Live evals against Claude run only when the
+# caller passes an ANTHROPIC_API_KEY secret, so forks and PRs without secrets still pass.
+name: prompt-evals
+
+on:
+  workflow_call:
+    inputs:
+      prompts-dir:
+        type: string
+        default: prompts
+      evals-dir:
+        type: string
+        default: evals
+      model:
+        type: string
+        default: claude-sonnet-5-5
+      min-pass-rate:
+        description: Live-eval pass rate (0-1) required for the job to pass.
+        type: string
+        default: "0.9"
+      toolkit-ref:
+        description: Version of promptlib to install.
+        type: string
+        default: main
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install promptlib
+        run: pip install "promptlib[anthropic] @ git+https://github.com/FarnazNK/ai-dev-toolkit@${{ inputs.toolkit-ref }}"
+      - name: Lint prompts
+        run: promptlib --prompts ${{ inputs.prompts-dir }} lint
+      - name: Offline evals (mock provider)
+        run: promptlib --prompts ${{ inputs.prompts-dir }} eval --evals ${{ inputs.evals-dir }}
+      - name: Live evals (Claude)
+        if: env.HAS_KEY == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          promptlib --prompts ${{ inputs.prompts-dir }} eval \
+            --evals ${{ inputs.evals-dir }} --provider anthropic --model ${{ inputs.model }} \
+            --min-pass-rate ${{ inputs.min-pass-rate }} --report eval-report.json
+      - name: Upload report
+        if: always() && env.HAS_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: eval-report.json

@@ -1,0 +1,26 @@
+id: dev/unit_tests
+version: 1.0.0
+status: stable
+description: Generate pytest unit tests covering happy path, edge cases and failure modes.
+owner: farnaz
+tags: [dev, testing]
+model_hints:
+  temperature: 0.2
+  max_tokens: 2000
+variables:
+  - name: code
+    description: Source code of the module or function under test.
+  - name: module_path
+    description: Import path of the module (e.g. app.services.pricing).
+system: |
+  You write pytest tests. Cover: the happy path, boundary values, invalid input, and
+  error handling. Use parametrize for tables of cases. Mock network and filesystem I/O.
+  Output a single Python file and nothing else.
+user: |
+  Module: {{ module_path }}
+
+  ```python
+  {{ code }}
+  ```
+changelog:
+  - "1.0.0: initial version."

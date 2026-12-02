@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "promptlib"
+version = "0.1.0"
+description = "Versioned, tested, reusable prompt library for LLM applications."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Farnaz NK" }]
+dependencies = [
+  "pydantic>=2.6",
+  "pyyaml>=6.0",
+  "jinja2>=3.1",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.40"]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[project.scripts]
+promptlib = "promptlib.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/promptlib"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"prompts" = "promptlib/prompts"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

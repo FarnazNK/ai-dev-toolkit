@@ -1,0 +1,69 @@
+# Reusable workflow: AI code review on pull requests, powered by the dev/code_review prompt.
+# Posts one PR comment with findings. Skips cleanly if no API key is provided.
+#   jobs:
+#     review:
+#       uses: FarnazNK/ai-dev-toolkit/.github/workflows/ai-pr-review.yml@v1
+#       secrets:
+#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+name: ai-pr-review
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: claude-sonnet-5-5
+      language:
+        type: string
+        default: python
+      max-diff-chars:
+        type: number
+        default: 60000
+      toolkit-ref:
+        type: string
+        default: main
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - name: Skip without API key
+        if: env.HAS_KEY != 'true'
+        run: echo "No ANTHROPIC_API_KEY secret; skipping AI review."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        if: env.HAS_KEY == 'true'
+        with:
+          python-version: "3.12"
+      - name: Install promptlib
+        if: env.HAS_KEY == 'true'
+        run: pip install "promptlib[anthropic] @ git+https://github.com/FarnazNK/ai-dev-toolkit@${{ inputs.toolkit-ref }}"
+      - name: Review diff
+        if: env.HAS_KEY == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff "$BASE_SHA" "$HEAD_SHA" > pr.diff
+          python -m promptlib.review pr.diff \
+            --model "${{ inputs.model }}" --language "${{ inputs.language }}" \
+            --max-chars ${{ inputs.max-diff-chars }} > review.md
+      - name: Comment on PR
+        if: env.HAS_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file review.md --edit-last --create-if-none

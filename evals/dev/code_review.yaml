@@ -1,0 +1,17 @@
+prompt: dev/code_review
+cases:
+  - name: catches SQL injection
+    vars:
+      focus: [SQL]
+      diff: |
+        --- a/app/users.py
+        +++ b/app/users.py
+        @@ -10,3 +10,4 @@
+        +def find_user(db, name):
+        +    return db.execute(f"SELECT * FROM users WHERE name = '{name}'")
+    mock_output: '{"findings": [{"file": "app/users.py", "line": 11, "severity": "high", "category": "security", "issue": "SQL built with an f-string allows injection.", "fix": "Use a parameterized query."}]}'
+    assert:
+      - {type: json_has_keys, value: [findings]}
+      - {type: regex, value: '"severity":\s*"high"'}
+      - {type: regex, value: '(?i)injection'}
+      - {type: rendered_contains, value: "Pay particular attention to: SQL"}

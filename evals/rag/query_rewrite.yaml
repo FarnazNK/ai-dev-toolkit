@@ -1,0 +1,13 @@
+prompt: rag/query_rewrite
+cases:
+  - name: resolves a pronoun from history
+    vars:
+      history:
+        - {role: user, content: "Tell me about the FastAPI framework."}
+        - {role: assistant, content: "FastAPI is a Python web framework..."}
+      question: How does it handle async?
+    mock_output: "How does FastAPI handle async requests"
+    assert:
+      - {type: contains, value: "FastAPI"}
+      - {type: not_contains, value: " it "}
+      - {type: max_chars, value: 120}

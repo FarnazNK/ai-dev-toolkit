@@ -1,0 +1,33 @@
+# Drop this into another repo as .github/workflows/ci.yml
+# (e.g. rag-agent or secureshop-ecommerce) to reuse the toolkit's workflows.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  test:
+    uses: FarnazNK/ai-dev-toolkit/.github/workflows/python-ci.yml@v1
+    with:
+      python-versions: '["3.11", "3.12"]'
+
+  # Only if the repo has its own prompts/ and evals/ folders:
+  prompt-evals:
+    uses: FarnazNK/ai-dev-toolkit/.github/workflows/prompt-evals.yml@v1
+    with:
+      toolkit-ref: v1
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  ai-review:
+    uses: FarnazNK/ai-dev-toolkit/.github/workflows/ai-pr-review.yml@v1
+    with:
+      toolkit-ref: v1
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

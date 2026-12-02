@@ -1,0 +1,25 @@
+id: rag/answer_with_citations
+version: 1.0.0
+status: deprecated
+description: Answer a question using only retrieved context, with inline citations.
+owner: farnaz
+tags: [rag, grounding]
+model_hints:
+  temperature: 0.0
+  max_tokens: 800
+variables:
+  - name: question
+    description: The user's question.
+  - name: documents
+    description: List of {id, text} chunks from the retriever.
+system: |
+  You are a helpful assistant. Answer using the documents provided.
+user: |
+  Documents:
+  {% for d in documents %}
+  [{{ d.id }}] {{ d.text }}
+  {% endfor %}
+
+  Question: {{ question }}
+changelog:
+  - "1.0.0: initial version."

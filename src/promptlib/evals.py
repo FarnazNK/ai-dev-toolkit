@@ -1,0 +1,139 @@
+"""Minimal eval harness: run test cases against a prompt and check assertions.
+
+Eval files live in evals/<prompt-id>.yaml, e.g. evals/rag/answer_with_citations.yaml:
+
+    prompt: rag/answer_with_citations
+    version: 1.1.0            # optional; defaults to latest
+    cases:
+      - name: cites its source
+        vars: {question: ..., documents: [...]}
+        mock_output: "Paris is the capital [d1]."   # used by the offline 'mock' provider
+        assert:
+          - type: regex
+            value: "\\[d1\\]"
+
+Providers:
+  mock       -> returns each case's mock_output. Runs in CI with no API key; verifies
+                that prompts render and that assertions are wired correctly.
+  anthropic  -> calls the Claude API (needs ANTHROPIC_API_KEY and `pip install .[anthropic]`).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from promptlib.models import RenderedPrompt
+from promptlib.registry import PromptRegistry
+
+Provider = Callable[[RenderedPrompt, dict[str, Any]], str]
+
+
+# ---------------------------------------------------------------- assertions
+def _check(assertion: dict[str, Any], output: str, rendered: RenderedPrompt) -> str | None:
+    """Return None if the assertion passes, else a failure message."""
+    kind, value = assertion["type"], assertion.get("value")
+    if kind == "contains":
+        return None if value in output else f"output does not contain {value!r}"
+    if kind == "not_contains":
+        return None if value not in output else f"output unexpectedly contains {value!r}"
+    if kind == "equals":
+        return None if output.strip() == str(value).strip() else f"output != {value!r}"
+    if kind == "regex":
+        return None if re.search(value, output) else f"output does not match /{value}/"
+    if kind == "max_chars":
+        return None if len(output) <= int(value) else f"output is {len(output)} chars > {value}"
+    if kind in ("json_valid", "json_has_keys"):
+        try:
+            parsed = json.loads(output)
+        except json.JSONDecodeError as e:
+            return f"output is not valid JSON: {e}"
+        if kind == "json_has_keys":
+            missing = [k for k in value if k not in parsed]
+            return f"JSON missing keys {missing}" if missing else None
+        return None
+    if kind == "json_field_equals":
+        try:
+            parsed = json.loads(output)
+        except json.JSONDecodeError as e:
+            return f"output is not valid JSON: {e}"
+        key, expected = value["key"], value["value"]
+        got = parsed.get(key)
+        return None if got == expected else f"{key}={got!r}, want {expected!r}"
+    if kind == "rendered_contains":
+        text = (rendered.system or "") + "\n" + rendered.user
+        return None if value in text else f"rendered prompt does not contain {value!r}"
+    raise ValueError(f"unknown assertion type {kind!r}")
+
+
+# ---------------------------------------------------------------- providers
+def mock_provider(_rendered: RenderedPrompt, case: dict[str, Any]) -> str:
+    if "mock_output" not in case:
+        raise ValueError(f"case {case.get('name')!r} has no mock_output for the mock provider")
+    return case["mock_output"]
+
+
+def anthropic_provider(model: str) -> Provider:
+    try:
+        import anthropic
+    except ImportError as e:  # pragma: no cover
+        raise SystemExit("install the extra: pip install '.[anthropic]'") from e
+    client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+
+    def _call(rendered: RenderedPrompt, _case: dict[str, Any]) -> str:
+        hints = rendered.model_hints
+        resp = client.messages.create(
+            model=model,
+            max_tokens=int(hints.get("max_tokens", 1024)),
+            temperature=float(hints.get("temperature", 0.0)),
+            system=rendered.system or "",
+            messages=[{"role": "user", "content": rendered.user}],
+        )
+        return "".join(b.text for b in resp.content if b.type == "text")
+
+    return _call
+
+
+# ---------------------------------------------------------------- runner
+@dataclass
+class CaseResult:
+    prompt_id: str
+    version: str
+    case: str
+    failures: list[str] = field(default_factory=list)
+
+    @property
+    def passed(self) -> bool:
+        return not self.failures
+
+
+def run_eval_file(path: Path, registry: PromptRegistry, provider: Provider) -> list[CaseResult]:
+    spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+    prompt = registry.get(spec["prompt"], spec.get("version"))
+    results = []
+    for case in spec["cases"]:
+        res = CaseResult(prompt.id, prompt.version, case["name"])
+        try:
+            rendered = prompt.render(**case.get("vars", {}))
+            output = provider(rendered, case)
+            for a in case.get("assert", []):
+                if (msg := _check(a, output, rendered)) is not None:
+                    res.failures.append(msg)
+        except Exception as e:  # a crash is a failure, not an abort
+            res.failures.append(f"{type(e).__name__}: {e}")
+        results.append(res)
+    return results
+
+
+def run_all(eval_dir: Path, registry: PromptRegistry, provider: Provider) -> list[CaseResult]:
+    results: list[CaseResult] = []
+    for path in sorted(eval_dir.rglob("*.yaml")):
+        results.extend(run_eval_file(path, registry, provider))
+    return results

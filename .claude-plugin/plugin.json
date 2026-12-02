@@ -1,0 +1,12 @@
+{
+  "name": "ai-dev-toolkit",
+  "version": "0.1.0",
+  "description": "Reusable engineering workflows for Claude Code: code review, test writing, RAG prompt authoring and PR descriptions.",
+  "author": {
+    "name": "Farnaz NK",
+    "url": "https://github.com/FarnazNK"
+  },
+  "repository": "https://github.com/FarnazNK/ai-dev-toolkit",
+  "license": "MIT",
+  "keywords": ["code-review", "testing", "rag", "prompts", "fastapi"]
+}
