@@ -1,0 +1,28 @@
+prompt: dev/unit_tests
+version: 1.0.0
+cases:
+  - name: generates tests for valid and invalid inputs
+    vars:
+      module_path: app.pricing
+      code: |
+        def price(amount):
+            if amount < 0:
+                raise ValueError("negative amount")
+            return amount * 2
+    mock_output: |
+      import pytest
+      from app.pricing import price
+
+      @pytest.mark.parametrize("amount, expected", [(0, 0), (2, 4)])
+      def test_price(amount, expected):
+          assert price(amount) == expected
+
+      def test_negative():
+          with pytest.raises(ValueError):
+              price(-1)
+    assert:
+      - {type: contains, value: "import pytest"}
+      - {type: contains, value: "app.pricing"}
+      - {type: contains, value: "pytest.raises"}
+      - {type: contains, value: "ValueError"}
+      - {type: not_contains, value: "```"}
