@@ -1,0 +1,22 @@
+prompt: dev/pr_summary
+version: 1.0.0
+cases:
+  - name: includes required sections and changed file
+    vars:
+      diff: "diff --git a/app.py b/app.py\n+timeout = 5"
+      commits: ["Set request timeout"]
+    mock_output: |
+      ## What changed
+      Set timeout in app.py.
+      ## Why
+      Bound request duration.
+      ## How to test
+      Run pytest.
+      ## Risks
+      Slow requests may time out.
+    assert:
+      - {type: contains, value: "## What changed"}
+      - {type: contains, value: "## Why"}
+      - {type: contains, value: "## How to test"}
+      - {type: contains, value: "## Risks"}
+      - {type: contains, value: "app.py"}

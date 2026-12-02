@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from promptlib.evals import anthropic_provider, mock_provider, run_all
+from promptlib.evals import get_provider, run_all
 from promptlib.registry import PromptRegistry
 
 
@@ -39,8 +39,19 @@ def _cmd_lint(reg: PromptRegistry, _args: argparse.Namespace) -> int:
 
 
 def _cmd_eval(reg: PromptRegistry, args: argparse.Namespace) -> int:
-    provider = mock_provider if args.provider == "mock" else anthropic_provider(args.model)
-    results = run_all(Path(args.evals), reg, provider)
+    if not 0 <= args.min_pass_rate <= 1:
+        print("ERROR min-pass-rate must be between 0 and 1", file=sys.stderr)
+        return 1
+    if args.provider not in ("mock", "anthropic") and not args.model:
+        print("ERROR --model is required for this provider", file=sys.stderr)
+        return 1
+    args.model = args.model or "claude-sonnet-5-5"
+    provider = get_provider(args.provider, args.model)
+    try:
+        results = run_all(Path(args.evals), reg, provider)
+    except FileNotFoundError as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 1
     for r in results:
         mark = "PASS" if r.passed else "FAIL"
         print(f"{mark}  {r.prompt_id}@{r.version} :: {r.case}")
@@ -54,13 +65,14 @@ def _cmd_eval(reg: PromptRegistry, args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "provider": args.provider,
+                    "model": None if args.provider == "mock" else args.model,
                     "pass_rate": rate,
                     "results": [r.__dict__ | {"passed": r.passed} for r in results],
                 },
                 indent=2,
             )
         )
-    return 0 if rate >= args.min_pass_rate else 1
+    return 0 if results and rate >= args.min_pass_rate else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -74,8 +86,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("lint", help="validate every prompt file")
     e = sub.add_parser("eval", help="run eval cases")
     e.add_argument("--evals", default="evals")
-    e.add_argument("--provider", choices=["mock", "anthropic"], default="mock")
-    e.add_argument("--model", default="claude-sonnet-5-5")
+    e.add_argument(
+        "--provider", choices=["mock", "anthropic", "openai", "gemini", "ollama"], default="mock"
+    )
+    e.add_argument("--model")
     e.add_argument("--min-pass-rate", type=float, default=1.0)
     e.add_argument("--report", help="write a JSON report to this path")
     args = ap.parse_args(argv)

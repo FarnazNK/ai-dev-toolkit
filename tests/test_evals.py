@@ -121,10 +121,26 @@ def test_every_prompt_has_an_eval_file(reg):
     covered = {yaml.safe_load(p.read_text())["prompt"] for p in (REPO / "evals").rglob("*.yaml")}
     stable = {p.id for p in reg.all() if p.status == "stable"}
     missing = stable - covered
-    # dev/pr_summary and dev/unit_tests produce free-form text; tracked as a known gap.
-    assert missing <= {"dev/pr_summary", "dev/unit_tests"}, f"no evals for {sorted(missing)}"
+    assert not missing, f"no evals for {sorted(missing)}"
 
 
 def test_bundled_evals_all_pass_offline(reg):
     results = run_all(REPO / "evals", reg, mock_provider)
     assert results and all(r.passed for r in results), [r for r in results if not r.passed]
+
+
+def test_missing_json_field_is_not_null():
+    assertion = {"type": "json_field_equals", "value": {"key": "a", "value": None}}
+    assert _check(assertion, "{}", RENDERED) is not None
+    assert _check(assertion, '{"a": null}', RENDERED) is None
+
+
+def test_missing_eval_directory(tmp_path, reg):
+    with pytest.raises(FileNotFoundError):
+        run_all(tmp_path / "missing", reg, mock_provider)
+
+
+def test_provider_latency_is_recorded(reg):
+    results = run_all(REPO / "evals", reg, mock_provider)
+    assert results
+    assert all(r.latency_ms is not None and r.latency_ms >= 0 for r in results)
