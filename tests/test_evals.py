@@ -121,8 +121,7 @@ def test_every_prompt_has_an_eval_file(reg):
     covered = {yaml.safe_load(p.read_text())["prompt"] for p in (REPO / "evals").rglob("*.yaml")}
     stable = {p.id for p in reg.all() if p.status == "stable"}
     missing = stable - covered
-    # dev/pr_summary and dev/unit_tests produce free-form text; tracked as a known gap.
-    assert missing <= {"dev/pr_summary", "dev/unit_tests"}, f"no evals for {sorted(missing)}"
+    assert not missing, f"no evals for {sorted(missing)}"
 
 
 def test_bundled_evals_all_pass_offline(reg):
