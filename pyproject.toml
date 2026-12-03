@@ -20,7 +20,7 @@ dependencies = [
 anthropic = ["anthropic>=0.40"]
 openai = ["openai>=1.0"]
 gemini = ["google-genai>=1.0"]
-dev = ["pytest>=8.0", "ruff>=0.5"]
+dev = ["pytest>=8.0", "ruff>=0.17.6"]
 
 [project.scripts]
 promptlib = "promptlib.cli:main"
