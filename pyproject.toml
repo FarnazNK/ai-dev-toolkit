@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-anthropic = ["anthropic>=0.40"]
+anthropic = ["anthropic>=2.14.0"]
 openai = ["openai>=1.0"]
 gemini = ["google-genai>=1.0"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
