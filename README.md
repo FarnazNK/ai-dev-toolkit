@@ -2,6 +2,10 @@
 
 [![ci](https://github.com/FarnazNK/ai-dev-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/FarnazNK/ai-dev-toolkit/actions/workflows/ci.yml)
 
+**Stop duplicating prompts, evaluation scripts and AI development workflows across repositories.**
+
+Use AI Dev Toolkit to version prompts, validate templates, run regression checks in CI and share reusable developer automation across Python LLM applications. Start with offline evaluations; live provider integrations have not yet been verified.
+
 A reusable Python toolkit for **LLM engineering, prompt lifecycle management, evaluation and developer automation**. It centralizes versioned prompts, model evaluation and reusable CI workflows so applications can share tested infrastructure instead of duplicating it.
 
 **Highlights:** six prompt families, semantic versioning, sandboxed templates, four live-provider adapters, deterministic regression checks, model/latency reporting, and automated package releases.
