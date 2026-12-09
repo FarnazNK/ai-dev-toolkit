@@ -59,12 +59,12 @@ jobs:
           [[ "$TOOLKIT_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::invalid toolkit-ref"; exit 1; }
           [[ "$MODEL" =~ ^[A-Za-z0-9._:-]+$ ]] || { echo "::error::invalid model"; exit 1; }
           [[ "$LANGUAGE" =~ ^[A-Za-z0-9+#._\ -]+$ ]] || { echo "::error::invalid language"; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_KEY == 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: env.HAS_KEY == 'true'
         with:
           python-version: "3.12"
